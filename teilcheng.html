@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teilchensimulation im Wassergefäß</title>
+    <style>
+        /* =====================================================================
+           1. CSS-STYLING (Layout und Design)
+           ===================================================================== */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f4f8;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 1.5rem;
+            color: #1e3a5f;
+        }
+
+        /* Hauptcontainer für Simulation und Steuerung nebeneinander */
+        .simulation-wrapper {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            max-width: 900px;
+        }
+
+        /* Die Zeichenfläche (Canvas) */
+        canvas {
+            background-color: #ffffff;
+            border-radius: 4px;
+            /* Ein leichter Schatten hebt das Gefäß optisch hervor */
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+        }
+
+        /* Steuerungs-Panel für die Regler (Sliders) */
+        .controls {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 15px;
+            min-width: 260px;
+            padding: 10px;
+            background-color: #f8fafc;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .control-group input[type="range"] {
+            cursor: pointer;
+        }
+
+        button {
+            padding: 10px 15px;
+            background-color: #0284c7;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background-color: #0369a1;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Teilchenbewegung in einem offenen Wassergefäß</h1>
+
+    <!-- =====================================================================
+         2. HTML-STRUKTUR (Canvas + Benutzeroberfläche)
+         ===================================================================== -->
+    <div class="simulation-wrapper">
+        <!-- Das Canvas ist unsere Zeichenfläche. Breite und Höhe sind hier fest definiert. -->
+        <canvas id="simCanvas" width="500" height="400"></canvas>
+
+        <!-- Steuerelemente zur Live-Manipulation der Parameter -->
+        <div class="controls">
+            <div class="control-group">
+                <label>Teilchenanzahl: <span id="valCount">60</span></label>
+                <input type="range" id="sliderCount" min="5" max="300" value="60">
+            </div>
+
+            <div class="control-group">
+                <label>Teilchengröße (Radius): <span id="valSize">5</span> px</label>
+                <input type="range" id="sliderSize" min="2" max="15" value="5">
+            </div>
+
+            <div class="control-group">
+                <label>Geschwindigkeit (Temp.): <span id="valSpeed">2.0</span></label>
+                <input type="range" id="sliderSpeed" min="0.2" max="8.0" step="0.2" value="2.0">
+            </div>
+
+            <div class="control-group">
+                <label>Wasserstand: <span id="valWater">50</span> %</label>
+                <input type="range" id="sliderWater" min="20" max="90" value="50">
+            </div>
+
+            <div class="control-group">
+                <label>Teilchenfarbe:</label>
+                <input type="color" id="colorPicker" value="#e11d48" style="width: 100%; height: 35px; cursor: pointer;">
+            </div>
+
+            <button id="btnReset">Neu verteilen</button>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         3. JAVASCRIPT-LOGIK (Physik, Klassen und Animationsschleife)
+         ===================================================================== -->
+    <script>
+        /**
+         * SCHRITT 1: INITIALISIERUNG & KONFIGURATION
+         * Wir holen uns das Canvas-Element und den 2D-Zeichenkontext ("ctx").
+         * Über "ctx" werden später alle Linien, Rechtecke und Kreise gezeichnet.
+         */
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Zentrale Konfiguration: Wenn du das Skript in ein anderes Projekt einbaust,
+        // kannst du hier alle wichtigen Grundeinstellungen an einem Ort anpassen.
+        const config = {
+            vesselPadding: 40,       // Abstand des Gefäßes zum Rand des Canvas (in Pixeln)
+            wallThickness: 6,        // Dicke der Glaswände
+            wallColor: '#334155',    // Farbe der Gefäßwände (Dunkelgrau/Blau)
+            waterColor: 'rgba(56, 189, 248, 0.35)', // Halbtransparentes Hellblau
+            waterSurfaceColor: '#0284c7',           // Etwas dunklere Linie für die Wasseroberfläche
+            
+            // Dynamische Werte (werden durch die Slider verändert)
+            particleCount: 60,
+            particleRadius: 5,
+            speedMultiplier: 2.0,
+            waterLevelPercent: 50,   // 50% = halb gefüllt
+            particleColor: '#e11d48' // Standardfarbe der Teilchen (Rot/Pink)
+        };
+
+        // Berechnung der inneren Begrenzungen des Gefäßes (wo sich das Wasser befindet)
+        // Hinweis: Im Canvas liegt der Punkt (0,0) immer OBEN LINKS!
+        // Y-Werte wachsen nach UNTEN.
+        const vessel = {
+            left: config.vesselPadding,
+            right: canvas.width - config.vesselPadding,
+            top: config.vesselPadding,
+            bottom: canvas.height - config.vesselPadding,
+            get width() { return this.right - this.left; },
+            get height() { return this.bottom - this.top; },
+            // Berechnet dynamisch die Y-Koordinate der Wasseroberfläche
+            get waterTopY() {
+                const waterHeight = this.height * (config.waterLevelPercent / 100);
+                return this.bottom - waterHeight;
+            }
+        };
+
+        /**
+         * SCHRITT 2: DIE TEILCHEN-KLASSE (Bauplan für ein einzelnes Teilchen)
+         * Jedes Teilchen ist ein eigenes Objekt mit Position, Geschwindigkeit und Verhalten.
+         */
+        class Particle {
+            constructor() {
+                this.reset();
+            }
+
+            // Setzt das Teilchen an eine zufällige Position INNERHALB des Wassers
+            reset() {
+                const r = config.particleRadius;
+                // Zufällige X-Position zwischen linker und rechter Gefäßwand (mit Puffer für den Radius)
+                this.x = vessel.left + r + Math.random() * (vessel.width - 2 * r);
+                // Zufällige Y-Position zwischen Wasseroberfläche und Gefäßboden
+                this.y = vessel.waterTopY + r + Math.random() * ((vessel.bottom - vessel.waterTopY) - 2 * r);
+
+                // Zufällige Bewegungsrichtung (Winkel zwischen 0 und 2*Pi)
+                const angle = Math.random() * Math.PI * 2;
+                // Basisgeschwindigkeit (normierter Richtungsvektor)
+                this.vx = Math.cos(angle);
+                this.vy = Math.sin(angle);
+            }
+
+            // Aktualisiert die Position des Teilchens für den nächsten Frame
+            update() {
+                const r = config.particleRadius;
+
+                // Bewegung = Richtung * Geschwindigkeits-Multiplikator
+                this.x += this.vx * config.speedMultiplier;
+                this.y += this.vy * config.speedMultiplier;
+
+                // --- KOLLISIONSABFRAGE MIT DEN WÄNDEN & DER WASSEROBERFLÄCHE ---
+
+                // 1. Linke Wand berührt?
+                if (this.x - r < vessel.left) {
+                    this.x = vessel.left + r; // Zurück ins Gefäß setzen (verhindert Feststecken)
+                    this.vx *= -1;            // Horizontale Richtung umkehren (Abprallen)
+                }
+                // 2. Rechte Wand berührt?
+                else if (this.x + r > vessel.right) {
+                    this.x = vessel.right - r;
+                    this.vx *= -1;
+                }
+
+                // 3. Gefäßboden berührt?
+                if (this.y + r > vessel.bottom) {
+                    this.y = vessel.bottom - r;
+                    this.vy *= -1;            // Vertikale Richtung umkehren
+                }
+                // 4. Wasseroberfläche berührt? (Teilchen bleiben im Wasser gefangen!)
+                else if (this.y - r < vessel.waterTopY) {
+                    this.y = vessel.waterTopY + r;
+                    this.vy *= -1;
+                }
+            }
+
+            // Zeichnet das Teilchen als Kreis auf das Canvas
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, config.particleRadius, 0, Math.PI * 2);
+                ctx.fillStyle = config.particleColor;
+                ctx.fill();
+                ctx.closePath();
+            }
+        }
+
+        // Array, das alle aktiven Teilchen-Objekte speichert
+        let particles = [];
+
+        // Funktion zum Anpassen der Teilchenanzahl (fügt hinzu oder entfernt)
+        function syncParticleCount() {
+
+// Farbe ändern
+colorPicker.addEventListener('input', (e) => {
+config.particleColor = e.target.value;
+});
+// Reset-Button: Verteilt alle Teilchen neu im Wasser
+btnReset.addEventListener('click', () => {
+particles.forEach(p => p.reset());
+});
+}
+/**
+* SCHRITT 6: PROGRAMMSTART
+*/
+setupUI();            // Regler aktivieren
+syncParticleCount();  // Erste Teilchen erzeugen
+animate();            // Animation starten
+
+        // Funktion zum Anpassen der Teilchenanzahl (fügt hinzu oder entfernt)
+        function syncParticleCount() {
+            while (particles.length < config.particleCount) {
+                particles.push(new Particle());
+            }
+            while (particles.length > config.particleCount) {
+                particles.pop();
+            }
+        }
+
+        /**
+         * SCHRITT 3: ZEICHENFUNKTIONEN FÜR WASSER UND GEFÄSS
+         */
+        function drawEnvironment() {
+            const waterY = vessel.waterTopY;
+            const waterHeight = vessel.bottom - waterY;
+
+            // 1. Wasserfläche zeichnen (Rechteck)
+            ctx.fillStyle = config.waterColor;
+            ctx.fillRect(vessel.left, waterY, vessel.width, waterHeight);
+
+            // 2. Wasseroberfläche als deutliche Linie hervorheben
+            ctx.beginPath();
+            ctx.moveTo(vessel.left, waterY);
+            ctx.lineTo(vessel.right, waterY);
+            ctx.strokeStyle = config.waterSurfaceColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 3. Das offene Gefäß zeichnen (U-Form: Links -> Unten -> Rechts, oben offen!)
+            ctx.beginPath();
+            ctx.moveTo(vessel.left, vessel.top);      // Start oben links
+            ctx.lineTo(vessel.left, vessel.bottom);   // Linie nach unten links
+            ctx.lineTo(vessel.right, vessel.bottom);  // Linie nach unten rechts
+            ctx.lineTo(vessel.right, vessel.top);     // Linie nach oben rechts
+
+            ctx.strokeStyle = config.wallColor;
+            ctx.lineWidth = config.wallThickness;
+            ctx.lineCap = 'round';  // Abgerundete obere Kanten des Glases
+            ctx.lineJoin = 'round'; // Abgerundete Ecken unten
+            ctx.stroke();
+        }
+
+        /**
+         * SCHRITT 4: DIE HAUPT-ANIMATIONSSCHLEIFE (Game Loop)
+         * Diese Funktion wird ca. 60 Mal pro Sekunde aufgerufen.
+         */
+        function animate() {
+            // 1. Komplettes Canvas löschen, um das vorherige Bild zu entfernen
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 2. Wasser und Gefäßwände zuerst zeichnen (Hintergrund)
+            drawEnvironment();
+
+            // 3. Alle Teilchen berechnen und darüber zeichnen (Vordergrund)
+            for (let i = 0; i < particles.length; i++) {
+                particles[i].update();
+                particles[i].draw();
+            }
+
+            // 4. Nächsten Frame anfordern (sorgt für flüssige Animation)
+            requestAnimationFrame(animate);
+        }
+
+        /**
+         * SCHRITT 5: EVENT-LISTENER FÜR DIE STEUERELEMENTE (UI)
+         * Verbindet die HTML-Regler mit unserem "config"-Objekt.
+         */
+        function setupUI() {
+            const sliderCount = document.getElementById('sliderCount');
+            const sliderSize = document.getElementById('sliderSize');
+            const sliderSpeed = document.getElementById('sliderSpeed');
+            const sliderWater = document.getElementById('sliderWater');
+            const colorPicker = document.getElementById('colorPicker');
+            const btnReset = document.getElementById('btnReset');
+
+            // Anzahl ändern
+            sliderCount.addEventListener('input', (e) => {
+                config.particleCount = parseInt(e.target.value);
+                document.getElementById('valCount').textContent = config.particleCount;
+                syncParticleCount();
+            });
+
+            // Größe ändern
+            sliderSize.addEventListener('input', (e) => {
+                config.particleRadius = parseInt(e.target.value);
+                document.getElementById('valSize').textContent = config.particleRadius;
+            });
+
+            // Geschwindigkeit ändern
+            sliderSpeed.addEventListener('input', (e) => {
+                config.speedMultiplier = parseFloat(e.target.value);
+                document.getElementById('valSpeed').textContent = config.speedMultiplier.toFixed(1);
+            });
+
+            // Wasserstand ändern
+            sliderWater.addEventListener('input', (e) => {
+                config.waterLevelPercent = parseInt(e.target.value);
+                document.getElementById('valWater').textContent = config.waterLevelPercent;
+            });
+
+            // Farbe ändern
+            colorPicker.addEventListener('input', (e) => {
+                config.particleColor = e.target.value;
+            });
+
+            // Reset-Button: Verteilt alle Teilchen neu im Wasser
+            btnReset.addEventListener('click', () => {
+                particles.forEach(p => p.reset());
+            });
+        }
+
+        /**
+         * SCHRITT 6: PROGRAMMSTART
+         */
+        setupUI();            // Regler aktivieren
+        syncParticleCount();  // Erste Teilchen erzeugen
+        animate();            // Animation starten
+    </script>
+</body>
+</html>

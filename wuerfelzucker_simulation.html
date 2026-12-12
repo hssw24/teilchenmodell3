@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <!-- Wichtig für Mobilgeräte: Verhindert ungewolltes Herauszoomen und sorgt für korrekte Skalierung -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Diffusions-Simulation: Würfelzucker im Wassergefäß</title>
+    <style>
+        /* =====================================================================
+           1. CSS-STYLING (Mobile-First & Responsive Design)
+           ===================================================================== */
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f4f8;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 12px;
+        }
+
+        h1 {
+            margin: 5px 0 12px 0;
+            font-size: 1.2rem;
+            text-align: center;
+            color: #1e3a5f;
+        }
+
+        .simulation-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background: white;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 940px;
+        }
+
+        @media (min-width: 768px) {
+            body { padding: 20px; }
+            h1 { font-size: 1.45rem; }
+            .simulation-wrapper {
+                flex-direction: row;
+                align-items: flex-start;
+                padding: 20px;
+            }
+        }
+
+        .canvas-container {
+            width: 100%;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        canvas {
+            width: 100%;
+            height: 330px;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+            touch-action: none;
+        }
+
+        @media (min-width: 768px) {
+            canvas { height: 440px; }
+        }
+
+        /* Kleine Legende unter dem Canvas */
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 14px;
+            margin-top: 10px;
+            font-size: 0.85rem;
+            color: #475569;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .square-icon {
+            width: 12px;
+            height: 12px;
+            background-color: #ffffff;
+            border: 1.5px solid #94a3b8;
+            display: inline-block;
+        }
+
+        /* Steuerungs-Panel */
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 13px;
+            width: 100%;
+            padding: 14px;
+            background-color: #f8fafc;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+
+        @media (min-width: 768px) {
+            .controls { width: 290px; }
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #cbd5e1;
+            border-radius: 4px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #0284c7;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #0284c7;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        input[type="color"] {
+            width: 100%;
+            height: 36px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: white;
+            cursor: pointer;
+            padding: 2px;
+        }
+
+        button {
+            padding: 12px 16px;
+            background-color: #0284c7;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-top: 4px;
+        }
+
+        button:active {
+            background-color: #0369a1;
+            transform: scale(0.99);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Auflösen von Würfelzucker im Wasser</h1>
+
+    <!-- =====================================================================
+         2. HTML-STRUKTUR (Canvas, Legende & Touch-optimierte Regler)
+         ===================================================================== -->
+    <div class="simulation-wrapper">
+        <div class="canvas-container">
+            <canvas id="simCanvas"></canvas>
+            <div class="legend">
+                <div class="legend-item"><span class="dot" id="legendWaterDot" style="background:#0284c7;"></span> Wasserteilchen</div>
+                <div class="legend-item"><span class="square-icon"></span> Würfelzucker</div>
+                <div class="legend-item"><span class="dot" id="legendSugarDot" style="background:#f59e0b;"></span> Gelöste Zuckerteilchen (<span id="sugarCountDisplay">0</span>)</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Wasserteilchen: <span id="valCount">80</span></label>
+                <input type="range" id="sliderCount" min="10" max="250" value="80">
+            </div>
+
+            <div class="control-group">
+                <label>Teilchengröße: <span id="valSize">4</span> px</label>
+                <input type="range" id="sliderSize" min="2" max="10" value="4">
+            </div>
+
+            <div class="control-group">
+                <label>Temperatur (Tempo): <span id="valSpeed">2.4</span></label>
+                <input type="range" id="sliderSpeed" min="0.4" max="8.0" step="0.2" value="2.4">
+            </div>
+
+            <div class="control-group">
+                <label>Löslichkeit (Tempo): <span id="valDissolve">50</span> %</label>
+                <input type="range" id="sliderDissolve" min="10" max="100" step="5" value="50">
+            </div>
+
+            <div class="control-group">
+                <label>Wasserstand: <span id="valWater">55</span> %</label>
+                <input type="range" id="sliderWater" min="25" max="90" value="55">
+            </div>
+
+            <div class="control-group" style="flex-direction: row; gap: 10px;">
+                <div style="flex: 1;">
+                    <label>Wasser:</label>
+                    <input type="color" id="waterColorPicker" value="#0284c7">
+                </div>
+                <div style="flex: 1;">
+                    <label>Zucker:</label>
+                    <input type="color" id="sugarColorPicker" value="#f59e0b">
+                </div>
+            </div>
+
+            <button id="btnReset">Neuen Zuckerwürfel einwerfen</button>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         3. JAVASCRIPT-LOGIK (Wasserteilchen, Zuckerwürfel-Gitter & Diffusion)
+         ===================================================================== -->
+    <script>
+        /**
+         * SCHRITT 1: INITIALISIERUNG & ZENTRALE KONFIGURATION
+         */
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const config = {
+            vesselPadding: 24,       // Randabstand des Gefäßes zum Canvas-Rand
+            wallThickness: 5,        // Dicke der Glaswände
+            wallColor: '#334155',    // Farbe der Gefäßwände
+            waterColor: 'rgba(56, 189, 248, 0.25)', // Halbtransparentes Wasser
+            waterSurfaceColor: '#0284c7',
+
+            // Dynamische Simulationsparameter
+            waterParticleCount: 80,
+            particleRadius: 4,
+            speedMultiplier: 2.4,
+            dissolveRate: 0.50,      // Wahrscheinlichkeit (0.1 bis 1.0), dass ein Treffer ein Zuckerteilchen löst
+            waterLevelPercent: 55,
+
+            // Farben
+            waterParticleColor: '#0284c7', // Blau für Wasserteilchen
+            sugarParticleColor: '#f59e0b', // Bernstein/Gold für gelöste Zuckerteilchen
+
+            // Aufbau des Würfelzuckers (ein Gitter aus einzelnen Kristall-Blöcken)
+            sugarGridCols: 12,       // Breite in Kristall-Einheiten
+            sugarGridRows: 10,       // Höhe in Kristall-Einheiten
+            sugarBlockSize: 5.5      // Größe eines einzelnen Kristalls in Pixeln
+        };
+
+        let logicalWidth = 300;
+        let logicalHeight = 330;
+
+        // Gefäß-Begrenzungen
+        const vessel = {
+            get left()   { return config.vesselPadding; },
+            get right()  { return logicalWidth - config.vesselPadding; },
+            get top()    { return config.vesselPadding; },
+            get bottom() { return logicalHeight - config.vesselPadding; },
+            get width()  { return this.right - this.left; },
+            get height() { return this.bottom - this.top; },
+            get waterTopY() {
+                const waterHeight = this.height * (config.waterLevelPercent / 100);
+                return this.bottom - waterHeight;
+            }
+        };
+
+        /**
+         * SCHRITT 2: RESPONSIVE CANVAS & RETINA-SKALIERUNG
+         */
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+
+            logicalWidth = rect.width;
+            logicalHeight = rect.height;
+
+            canvas.width = logicalWidth * dpr;
+            canvas.height = logicalHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Position des Würfelzuckers am Gefäßboden aktualisieren
+            sugarCube.reposition();
+
+            // Alle Teilchen sicher im Gefäß halten
+            waterParticles.forEach(p => p.keepInside());
+            sugarParticles.forEach(p => p.keepInside());
+        }
+
+        /**
+         * SCHRITT 3: DER WÜRFELZUCKER (Gitter aus vielen Einzelkristallen)
+         * Warum ein Gitter? Dadurch löst sich der Würfel von außen nach innen auf,
+         * bekommt ausgefranste Ränder und wird realistisch immer kleiner!
+         */
+        const sugarCube = {
+            blocks: [], // Liste aller noch festen Zuckerkristalle im Würfel
+
+            // Erzeugt einen komplett neuen Würfelzucker in der Mitte des Gefäßbodens
+            init() {
+                this.blocks = [];
+                const totalWidth = config.sugarGridCols * config.sugarBlockSize;
+                const totalHeight = config.sugarGridRows * config.sugarBlockSize;
+                const startX = vessel.left + (vessel.width - totalWidth) / 2;
+                const startY = vessel.bottom - totalHeight;
+
+                for (let row = 0; row < config.sugarGridRows; row++) {
+                    for (let col = 0; col < config.sugarGridCols; col++) {
+                        this.blocks.push({
+                            row: row,
+                            col: col,
+                            x: startX + col * config.sugarBlockSize,
+                            y: startY + row * config.sugarBlockSize,
+                            size: config.sugarBlockSize,
+                            // Leichte Farbvariation für realistische Kristall-Optik
+                            shade: (row + col) % 2 === 0 ? '#ffffff' : '#f1f5f9'
+                        });
+                    }
+                }
+            },
+
+            // Passt die Position der verbleibenden Kristalle an, falls das Fenster gedreht wird
+            reposition() {
+                const totalWidth = config.sugarGridCols * config.sugarBlockSize;
+                const totalHeight = config.sugarGridRows * config.sugarBlockSize;
+                const startX = vessel.left + (vessel.width - totalWidth) / 2;
+                const startY = vessel.bottom - totalHeight;
+
+                for (let block of this.blocks) {
+                    block.x = startX + block.col * config.sugarBlockSize;
+                    block.y = startY + block.row * config.sugarBlockSize;
+                }
+            },
+
+            // Zeichnet alle noch vorhandenen Zuckerkristalle am Boden
+            draw() {
+                for (let i = 0; i < this.blocks.length; i++) {
+                    const b = this.blocks[i];
+                    ctx.fillStyle = b.shade;
+                    ctx.fillRect(b.x, b.y, b.size, b.size);
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.lineWidth = 0.5;
+                    ctx.strokeRect(b.x, b.y, b.size, b.size);
+                }
+            }
+        };
+
+        /**
+         * SCHRITT 4: DIE TEILCHEN-KLASSE (Für Wasser- UND gelöste Zuckerteilchen)
+         */
+        class Particle {
+            constructor(type, x = null, y = null, vx = null, vy = null) {
+                this.type = type; // 'water' oder 'sugar'
+
+                if (x !== null && y !== null) {
+                    // Startposition wurde übergeben (z. B. beim Herauslösen aus dem Würfel)
+                    this.x = x;
+                    this.y = y;
+                    this.vx = vx;
+                    this.vy = vy;
+                } else {
+                    this.reset();
+                }
+            }
+
+            reset() {
+                const r = config.particleRadius;
+                this.x = vessel.left + r + Math.random() * Math.max(1, vessel.width - 2 * r);
+                this.y = vessel.waterTopY + r + Math.random() * Math.max(1, (vessel.bottom - vessel.waterTopY) - 2 * r);
+
+                const angle = Math.random() * Math.PI * 2;
+                this.vx = Math.cos(angle);
+                this.vy = Math.sin(angle);
+            }
+
+            keepInside() {
+                const r = config.particleRadius;
+                if (this.x - r < vessel.left) this.x = vessel.left + r;
+                if (this.x + r > vessel.right) this.x = vessel.right - r;
+                if (this.y + r > vessel.bottom) this.y = vessel.bottom - r;
+                if (this.y - r < vessel.waterTopY) this.y = vessel.waterTopY + r;
+            }
+
+            update() {
+                const r = config.particleRadius;
+
+                // Zuckerteilchen sind etwas schwerer/träger als Wasserteilchen (Faktor 0.85)
+                const typeFactor = this.type === 'sugar' ? 0.85 : 1.0;
+
+                // Minimale zufällige Richtungsänderung (Brownsche Molekularbewegung),
+                // damit sich gelöster Zucker gleichmäßig durch Diffusion im Wasser verteilt
+                if (Math.random() < 0.08) {
+                    const jitter = (Math.random() - 0.5) * 0.4;
+                    const angle = Math.atan2(this.vy, this.vx) + jitter;
+                    this.vx = Math.cos(angle);
+                    this.vy = Math.sin(angle);
+                }
+
+                this.x += this.vx * config.speedMultiplier * typeFactor;
+                this.y += this.vy * config.speedMultiplier * typeFactor;
+
+                // 1. Wand- und Wasseroberflächen-Kollisionen
+                if (this.x - r < vessel.left) {
+                    this.x = vessel.left + r;
+                    this.vx *= -1;
+                } else if (this.x + r > vessel.right) {
+                    this.x = vessel.right - r;
+                    this.vx *= -1;
+                }
+
+                if (this.y + r > vessel.bottom) {
+                    this.y = vessel.bottom - r;
+                    this.vy *= -1;
+                } else if (this.y - r < vessel.waterTopY) {
+                    this.y = vessel.waterTopY + r;
+                    this.vy *= -1;
+                }
+
+                // 2. Kollision mit dem festen Würfelzucker am Boden
+                this.checkSugarCubeCollision();
+            }
+
+            // Prüft, ob das Teilchen einen festen Zuckerkristall trifft
+            checkSugarCubeCollision() {
+                if (sugarCube.blocks.length === 0) return;
+
+                const r = config.particleRadius;
+
+                for (let i = sugarCube.blocks.length - 1; i >= 0; i--) {
+                    const b = sugarCube.blocks[i];
+
+                    // Nächsten Punkt auf dem Kristall-Quadrat zum Teilchenmittelpunkt finden
+                    const closestX = Math.max(b.x, Math.min(this.x, b.x + b.size));
+                    const closestY = Math.max(b.y, Math.min(this.y, b.y + b.size));
+
+                    const dx = this.x - closestX;
+                    const dy = this.y - closestY;
+                    const distanceSquared = dx * dx + dy * dy;
+
+                    // Treffer!
+                    if (distanceSquared < r * r) {
+                        // Teilchen prallt am festen Würfel ab
+                        if (Math.abs(dx) > Math.abs(dy)) {
+                            this.vx *= -1;
+                            this.x += this.vx * 2;
+                        } else {
+                            this.vy *= -1;
+                            this.y += this.vy * 2;
+                        }
+
+                        // NUR Wasserteilchen können den Zucker herauslösen!
+                        // Die Chance hängt von der eingestellten Löslichkeit und der Temperatur (Geschwindigkeit) ab.
+                        if (this.type === 'water') {
+                            const dissolveChance = config.dissolveRate * 0.25;
+                            if (Math.random() < dissolveChance) {
+                                // Kristall aus dem Würfel entfernen
+                                sugarCube.blocks.splice(i, 1);
+
+                                // Neues gelöstes Zuckerteilchen an dieser Stelle erzeugen,
+                                // das nach oben/außen ins Wasser diffundiert
+                                const escapeAngle = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+                                sugarParticles.push(new Particle(
+                                    'sugar',
+                                    b.x + b.size / 2,
+                                    b.y + b.size / 2,
+                                    Math.cos(escapeAngle),
+                                    Math.sin(escapeAngle)
+                                ));
+                                updateSugarCounter();
+                            }
+                        }
+                        break; // Pro Frame maximal eine Kollision mit dem Würfel berechnen
+                    }
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, config.particleRadius, 0, Math.PI * 2);
+                ctx.fillStyle = this.type === 'water' ? config.waterParticleColor : config.sugarParticleColor;
+                ctx.fill();
+            }
+        }
+
+        let waterParticles = [];
+        let sugarParticles = [];
+
+        function syncWaterParticleCount() {
+            while (waterParticles.length < config.waterParticleCount) {
+                waterParticles.push(new Particle('water'));
+            }
+            while (waterParticles.length > config.waterParticleCount) {
+                waterParticles.pop();
+            }
+        }
+
+        function updateSugarCounter() {
+            document.getElementById('sugarCountDisplay').textContent = sugarParticles.length;
+        }
+
+        /**
+         * SCHRITT 5: ZEICHNEN VON WASSER UND GEFÄSS
+         */
+        function drawEnvironment() {
+            const waterY = vessel.waterTopY;
+            const waterHeight = vessel.bottom - waterY;
+
+            // 1. Wasserfläche
+            ctx.fillStyle = config.waterColor;
+            ctx.fillRect(vessel.left, waterY, vessel.width, waterHeight);
+
+            // 2. Wasseroberfläche
+            ctx.beginPath();
+            ctx.moveTo(vessel.left, waterY);
+            ctx.lineTo(vessel.right, waterY);
+            ctx.strokeStyle = config.waterSurfaceColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 3. Würfelzucker zeichnen
+            sugarCube.draw();
+
+            // 4. Offenes Gefäß zeichnen (U-Form)
+            ctx.beginPath();
+            ctx.moveTo(vessel.left, vessel.top);
+            ctx.lineTo(vessel.left, vessel.bottom);
+            ctx.lineTo(vessel.right, vessel.bottom);
+            ctx.lineTo(vessel.right, vessel.top);
+
+            ctx.strokeStyle = config.wallColor;
+            ctx.lineWidth = config.wallThickness;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+        }
+
+        /**
+         * SCHRITT 6: HAUPT-ANIMATIONSSCHLEIFE
+         */
+        function animate() {
+            ctx.clearRect(0, 0, logicalWidth, logicalHeight);
+            drawEnvironment();
+
+            // Wasserteilchen bewegen und zeichnen
+            for (let i = 0; i < waterParticles.length; i++) {
+                waterParticles[i].update();
+                waterParticles[i].draw();
+            }
+
+            // Gelöste Zuckerteilchen bewegen und zeichnen
+            for (let i = 0; i < sugarParticles.length; i++) {
+                sugarParticles[i].update();
+                sugarParticles[i].draw();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        /**
+         * SCHRITT 7: BENUTZEROBERFLÄCHE & EVENT-LISTENER
+         */
+        function setupUI() {
+            document.getElementById('sliderCount').addEventListener('input', (e) => {
+                config.waterParticleCount = parseInt(e.target.value);
+                document.getElementById('valCount').textContent = config.waterParticleCount;
+                syncWaterParticleCount();
+            });
+
+            document.getElementById('sliderSize').addEventListener('input', (e) => {
+                config.particleRadius = parseInt(e.target.value);
+                document.getElementById('valSize').textContent = config.particleRadius;
+            });
+
+            document.getElementById('sliderSpeed').addEventListener('input', (e) => {
+                config.speedMultiplier = parseFloat(e.target.value);
+                document.getElementById('valSpeed').textContent = config.speedMultiplier.toFixed(1);
+            });
+
+            document.getElementById('sliderDissolve').addEventListener('input', (e) => {
+                const percent = parseInt(e.target.value);
+                config.dissolveRate = percent / 100;
+                document.getElementById('valDissolve').textContent = percent;
+            });
+
+            document.getElementById('sliderWater').addEventListener('input', (e) => {
+                config.waterLevelPercent = parseInt(e.target.value);
+                document.getElementById('valWater').textContent = config.waterLevelPercent;
+            });
+
+            document.getElementById('waterColorPicker').addEventListener('input', (e) => {
+                config.waterParticleColor = e.target.value;
+                document.getElementById('legendWaterDot').style.background = e.target.value;
+            });
+
+            document.getElementById('sugarColorPicker').addEventListener('input', (e) => {
+                config.sugarParticleColor = e.target.value;
+                document.getElementById('legendSugarDot').style.background = e.target.value;
+            });
+
+            // Reset: Entfernt alle gelösten Zuckerteilchen und setzt einen neuen Würfel auf den Boden
+            document.getElementById('btnReset').addEventListener('click', () => {
+                sugarParticles = [];
+                updateSugarCounter();
+                sugarCube.init();
+            });
+
+            window.addEventListener('resize', resizeCanvas);
+        }
+
+        /**
+         * SCHRITT 8: PROGRAMMSTART
+         */
+        setupUI();
+        resizeCanvas();
+        sugarCube.init();
+        syncWaterParticleCount();
+        animate();
+    </script>
+</body>
+</html>
