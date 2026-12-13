@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <!-- Wichtig für Mobilgeräte: Verhindert ungewolltes Herauszoomen und sorgt für korrekte Skalierung -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Diffusions- & Kristallisations-Simulation: Würfelzucker im Wasser</title>
+    <style>
+        /* =====================================================================
+           1. CSS-STYLING (Mobile-First & Responsive Design)
+           ===================================================================== */
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f4f8;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 12px;
+        }
+
+        h1 {
+            margin: 5px 0 12px 0;
+            font-size: 1.15rem;
+            text-align: center;
+            color: #1e3a5f;
+        }
+
+        .simulation-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background: white;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            width: 100%;
+            max-width: 960px;
+        }
+
+        @media (min-width: 768px) {
+            body { padding: 20px; }
+            h1 { font-size: 1.4rem; }
+            .simulation-wrapper {
+                flex-direction: row;
+                align-items: flex-start;
+                padding: 20px;
+            }
+        }
+
+        .canvas-container {
+            width: 100%;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Status-Banner über dem Canvas zeigt die aktuelle Phase an */
+        .status-badge {
+            width: 100%;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            text-align: center;
+            background-color: #e0f2fe;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
+            transition: all 0.3s ease;
+        }
+
+        .status-badge.evaporating {
+            background-color: #f3e8ff;
+            color: #6b21a8;
+            border-color: #e9d5ff;
+        }
+
+        .status-badge.finished {
+            background-color: #fef3c7;
+            color: #92400e;
+            border-color: #fde68a;
+        }
+
+        canvas {
+            width: 100%;
+            height: 330px;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+            touch-action: none;
+        }
+
+        @media (min-width: 768px) {
+            canvas { height: 450px; }
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 10px;
+            font-size: 0.82rem;
+            color: #475569;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .square-icon {
+            width: 11px;
+            height: 11px;
+            background-color: #ffffff;
+            border: 1.5px solid #94a3b8;
+            display: inline-block;
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+            width: 100%;
+            padding: 14px;
+            background-color: #f8fafc;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+
+        @media (min-width: 768px) {
+            .controls { width: 310px; }
+        }
+
+        /* Steuerleiste für Pause/Start und Zeitraffer */
+        .playback-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 2px;
+        }
+
+        .playback-bar button {
+            flex: 1;
+            margin-top: 0;
+            padding: 10px 8px;
+            font-size: 0.9rem;
+        }
+
+        .btn-pause {
+            background-color: #0f766e;
+        }
+        .btn-pause:active {
+            background-color: #115e59;
+        }
+        .btn-pause.paused {
+            background-color: #d97706;
+        }
+
+        .btn-timelapse {
+            background-color: #475569;
+        }
+        .btn-timelapse.active {
+            background-color: #7c3aed;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group label {
+            font-size: 0.88rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #cbd5e1;
+            border-radius: 4px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #0284c7;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #0284c7;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        input[type="color"] {
+            width: 100%;
+            height: 34px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: white;
+            cursor: pointer;
+            padding: 2px;
+        }
+
+        button {
+            padding: 12px 16px;
+            background-color: #0284c7;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-top: 4px;
+        }
+
+        button:active {
+            background-color: #0369a1;
+            transform: scale(0.99);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Auflösen, Verdunsten & Rekristallisieren</h1>
+
+    <!-- =====================================================================
+         2. HTML-STRUKTUR (Statusanzeige, Canvas, Legende & Regler)
+         ===================================================================== -->
+    <div class="simulation-wrapper">
+        <div class="canvas-container">
+            <div id="statusBadge" class="status-badge">Phase 1: Würfelzucker löst sich auf (120 Kristalle übrig)</div>
+            <canvas id="simCanvas"></canvas>
+            <div class="legend">
+                <div class="legend-item"><span class="dot" id="legendWaterDot"></span> Wasser (<span id="waterCountDisplay">200</span>)</div>
+                <div class="legend-item"><span class="dot" id="legendVaporDot"></span> Wasserdampf</div>
+                <div class="legend-item"><span class="square-icon"></span> Zuckerkristalle (<span id="crystalCountDisplay">120</span>)</div>
+                <div class="legend-item"><span class="dot" id="legendSugarDot"></span> Gelöster Zucker (<span id="sugarCountDisplay">0</span>)</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <!-- Pause/Start und Zeitraffer-Umschalter -->
+            <div class="playback-bar">
+                <button id="btnPause" class="btn-pause">⏸ Pause</button>
+                <button id="btnTimelapse" class="btn-timelapse">⏩ Zeitraffer: 1x</button>
+            </div>
+
+            <div class="control-group">
+                <label>Wasserteilchen: <span id="valCount"></span></label>
+                <input type="range" id="sliderCount">
+            </div>
+
+            <div class="control-group">
+                <label>Teilchengröße: <span id="valSize"></span> px</label>
+                <input type="range" id="sliderSize">
+            </div>
+
+            <div class="control-group">
+                <label>Temperatur (Tempo): <span id="valSpeed"></span></label>
+                <input type="range" id="sliderSpeed">
+            </div>
+
+            <div class="control-group">
+                <label>Löslichkeit (Tempo): <span id="valDissolve"></span> %</label>
+                <input type="range" id="sliderDissolve">
+            </div>
+
+            <div class="control-group">
+                <label>Verdunstungstempo: <span id="valEvap"></span> %</label>
+                <input type="range" id="sliderEvap">
+            </div>
+
+            <div class="control-group">
+                <label>Wasserstand: <span id="valWater"></span> %</label>
+                <input type="range" id="sliderWater">
+            </div>
+
+            <div class="control-group" style="flex-direction: row; gap: 8px;">
+                <div style="flex: 1;">
+                    <label>Wasser:</label>
+                    <input type="color" id="waterColorPicker">
+                </div>
+                <div style="flex: 1;">
+                    <label>Dampf:</label>
+                    <input type="color" id="vaporColorPicker">
+                </div>
+                <div style="flex: 1;">
+                    <label>Zucker:</label>
+                    <input type="color" id="sugarColorPicker">
+                </div>
+            </div>
+
+            <button id="btnReset">Simulation komplett neu starten</button>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         3. JAVASCRIPT-LOGIK
+         ===================================================================== -->
+    <script>
+        /* #####################################################################
+           #                                                                   #
+           #   BEREICH A: HÄUFIG ANGEPASSTE STARTWERTE                         #
+           #   Hier legst du fest, mit welchen Werten die Simulation beim      #
+           #   Öffnen der Seite startet.                                       #
+           #                                                                   #
+           ##################################################################### */
+        const STARTWERTE = {
+            // --- 1. Teilchen & Bewegung ---
+            wasserTeilchenAnzahl:  200,   // Anzahl der Wasserteilchen beim Start
+            teilchenGroesse:       4,     // Radius der Teilchen in Pixeln
+            temperaturTempo:       0.4,   // Start-Geschwindigkeit (Temperatur)
+
+            // --- 2. Löslichkeit, Verdunstung & Wasserstand ---
+            loeslichkeitProzent:   10,    // Start-Löslichkeit in Prozent
+            verdunstungProzent:    25,    // Verdunstungsgeschwindigkeit (5 bis 100 %)
+            wasserstandProzent:    75,    // Füllhöhe des Gefäßes in Prozent
+            zuckerSpalten:         12,    // Breite des Zuckerwürfels in Kristallen (12 * 10 = 120)
+            zuckerZeilen:          10,    // Höhe des Zuckerwürfels in Kristallen
+            zuckerKristallGroesse: 5.5,   // Größe eines einzelnen Zuckerkristalls in Pixeln
+
+            // --- 3. Zeitraffer-Stufen ---
+            zeitrafferStufen:      [1, 3, 6], // Klick auf Zeitraffer schaltet durch diese Stufen
+
+            // --- 4. Farben & Gefäß-Optik ---
+            wasserTeilchenFarbe:   '#0284c7',                  // Blau für flüssiges Wasser
+            wasserdampfFarbe:      '#a855f7',                  // Violett/Flieder für verdunstende Teilchen
+            zuckerTeilchenFarbe:   '#f59e0b',                  // Gold/Bernstein für gelösten Zucker
+            wasserHintergrund:     'rgba(56, 189, 248, 0.25)', // Halbtransparente Wasserfläche
+            wasserOberflaeche:     '#0284c7',                  // Linie der Wasseroberfläche
+            gefaessWandFarbe:      '#334155',                  // Dunkelgrau für das Glasgefäß
+            gefaessAbstand:        24,                         // Randabstand zum Canvas-Rand (px)
+            gefaessWandDicke:      5                           // Dicke der Glaswände (px)
+        };
+
+
+        /* #####################################################################
+           #                                                                   #
+           #   BEREICH B: REGLER-GRENZEN (MIN, MAX & SCHRITTWEITE)             #
+           #   Getrennter Bereich für die Skalen der Schieberegler.            #
+           #   Wird nur benötigt, wenn du den Einstellbereich ändern willst.   #
+           #                                                                   #
+           ##################################################################### */
+        const REGLER_GRENZEN = {
+            wasserTeilchen: { min: 0,   max: 250, schritt: 5   },
+            teilchenGroesse:{ min: 2,   max: 10,  schritt: 1   },
+            temperaturTempo:{ min: 0.4, max: 8.0, schritt: 0.2 },
+            loeslichkeit:   { min: 10,  max: 100, schritt: 5   },
+            verdunstung:    { min: 5,   max: 100, schritt: 5   },
+            wasserstand:    { min: 0,   max: 90,  schritt: 1   }
+        };
+        /* #################### ENDE DER KONFIGURATION ######################### */
+
+
+        /**
+         * SCHRITT 1: INTERNE KONFIGURATION & STATUS-VARIABLEN
+         */
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const config = {
+            vesselPadding:      STARTWERTE.gefaessAbstand,
+            wallThickness:      STARTWERTE.gefaessWandDicke,
+            wallColor:          STARTWERTE.gefaessWandFarbe,
+            waterColor:         STARTWERTE.wasserHintergrund,
+            waterSurfaceColor:  STARTWERTE.wasserOberflaeche,
+
+            initialWaterCount:  STARTWERTE.wasserTeilchenAnzahl,
+            particleRadius:     STARTWERTE.teilchenGroesse,
+            speedMultiplier:    STARTWERTE.temperaturTempo,
+            dissolveRate:       STARTWERTE.loeslichkeitProzent / 100,
+            evapRate:           STARTWERTE.verdunstungProzent / 100,
+            initialWaterLevel:  STARTWERTE.wasserstandProzent,
+            waterLevelPercent:  STARTWERTE.wasserstandProzent,
+
+            waterParticleColor: STARTWERTE.wasserTeilchenFarbe,
+            vaporParticleColor: STARTWERTE.wasserdampfFarbe,
+            sugarParticleColor: STARTWERTE.zuckerTeilchenFarbe,
+
+            sugarGridCols:      STARTWERTE.zuckerSpalten,
+            sugarGridRows:      STARTWERTE.zuckerZeilen,
+            sugarBlockSize:     STARTWERTE.zuckerKristallGroesse
+        };
+
+        // Simulationsphasen & Wiedergabestatus
+        let simPhase = 'dissolving'; // 'dissolving' | 'evaporating' | 'finished'
+        let isPaused = false;
+        let timelapseIndex = 0;
+
+        let logicalWidth = 300;
+        let logicalHeight = 330;
+
+        const vessel = {
+            get left()   { return config.vesselPadding; },
+            get right()  { return logicalWidth - config.vesselPadding; },
+            get top()    { return config.vesselPadding; },
+            get bottom() { return logicalHeight - config.vesselPadding; },
+            get width()  { return this.right - this.left; },
+            get height() { return this.bottom - this.top; },
+            get waterTopY() {
+                const waterHeight = this.height * (config.waterLevelPercent / 100);
+                return this.bottom - waterHeight;
+            }
+        };
+
+        /**
+         * SCHRITT 2: RESPONSIVE CANVAS & RETINA-SKALIERUNG
+         */
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+
+            logicalWidth = rect.width;
+            logicalHeight = rect.height;
+
+            canvas.width = logicalWidth * dpr;
+            canvas.height = logicalHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            sugarCube.reposition();
+            waterParticles.forEach(p => p.keepInside());
+            sugarParticles.forEach(p => p.keepInside());
+        }
+
+        /**
+         * SCHRITT 3: ZUCKERKRISTALLE (Sowohl als Würfel zu Beginn als auch als
+         *            rekristallisierte Schicht am Gefäßboden nach dem Verdunsten!)
+         */
+        const sugarCube = {
+            blocks: [],
+
+            // Erzeugt den ursprünglichen Würfelzucker in der Mitte des Bodens
+            init() {
+                this.blocks = [];
+                const totalWidth = config.sugarGridCols * config.sugarBlockSize;
+                const totalHeight = config.sugarGridRows * config.sugarBlockSize;
+                const startX = vessel.left + (vessel.width - totalWidth) / 2;
+                const startY = vessel.bottom - totalHeight;
+
+                for (let row = 0; row < config.sugarGridRows; row++) {
+                    for (let col = 0; col < config.sugarGridCols; col++) {
+                        this.blocks.push({
+                            row: row,
+                            col: col,
+                            x: startX + col * config.sugarBlockSize,
+                            y: startY + row * config.sugarBlockSize,
+                            size: config.sugarBlockSize,
+                            shade: (row + col) % 2 === 0 ? '#ffffff' : '#f1f5f9',
+                            isRecrystallized: false
+                        });
+                    }
+                }
+            },
+
+            // Verwandelt einen gelösten orangen Zuckerpunkt an seiner Bodenposition
+            // wieder in einen weißen, festen Zuckerkristall!
+            addRecrystallizedBlock(particleX, index) {
+                const s = config.sugarBlockSize;
+                // X-Position sicher innerhalb der Gefäßwände halten
+                const clampedX = Math.max(vessel.left + 1, Math.min(particleX - s / 2, vessel.right - s - 1));
+                const relX = (clampedX - vessel.left) / Math.max(1, vessel.width - s);
+
+                // Minimaler Versatz nach oben bei sehr vielen Kristallen, damit sie
+                // flach als feine Kristallkruste auf der Bodenfläche liegen bleiben
+                const maxCols = Math.max(1, Math.floor((vessel.width - 2) / s));
+                const layer = Math.floor(index / maxCols);
+                const yPos = vessel.bottom - s - layer * (s * 0.45);
+
+                this.blocks.push({
+                    relX: relX, // Relative Position für sauberes Drehen des Bildschirms
+                    x: clampedX,
+                    y: yPos,
+                    size: s,
+                    shade: index % 2 === 0 ? '#ffffff' : '#f8fafc',
+                    isRecrystallized: true
+                });
+            },
+
+            // Passt Kristallpositionen an, wenn das Smartphone gedreht wird
+            reposition() {
+                const s = config.sugarBlockSize;
+                const totalWidth = config.sugarGridCols * s;
+                const totalHeight = config.sugarGridRows * s;
+                const startX = vessel.left + (vessel.width - totalWidth) / 2;
+                const startY = vessel.bottom - totalHeight;
+
+                for (let i = 0; i < this.blocks.length; i++) {
+                    const block = this.blocks[i];
+                    if (block.isRecrystallized) {
+                        // Rekristallisierte Kruste proportional über die neue Bodenbreite verteilen
+                        block.x = vessel.left + 1 + block.relX * Math.max(1, vessel.width - s - 2);
+                        const maxCols = Math.max(1, Math.floor((vessel.width - 2) / s));
+                        const layer = Math.floor(i / maxCols);
+                        block.y = vessel.bottom - s - layer * (s * 0.45);
+                    } else {
+                        // Ursprünglicher Würfel
+                        block.x = startX + block.col * s;
+                        block.y = startY + block.row * s;
+                    }
+                }
+            },
+
+            // Zeichnet alle festen weißen Zuckerkristalle (Würfel oder Bodenkruste)
+            draw() {
+                for (let i = 0; i < this.blocks.length; i++) {
+                    const b = this.blocks[i];
+                    ctx.fillStyle = b.shade;
+                    ctx.fillRect(b.x, b.y, b.size, b.size);
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 0.6;
+                    ctx.strokeRect(b.x, b.y, b.size, b.size);
+                }
+            }
+        };
+
+        /**
+         * SCHRITT 4: DIE TEILCHEN-KLASSE
+         */
+        class Particle {
+            constructor(type, x = null, y = null, vx = null, vy = null) {
+                this.type = type;
+                this.opacity = 1.0;
+
+                if (x !== null && y !== null) {
+                    this.x = x;
+                    this.y = y;
+                    this.vx = vx;
+                    this.vy = vy;
+                } else {
+                    this.reset();
+                }
+            }
+
+            reset() {
+                const r = config.particleRadius;
+                this.x = vessel.left + r + Math.random() * Math.max(1, vessel.width - 2 * r);
+                this.y = vessel.waterTopY + r + Math.random() * Math.max(1, (vessel.bottom - vessel.waterTopY) - 2 * r);
+
+                const angle = Math.random() * Math.PI * 2;
+                this.vx = Math.cos(angle);
+                this.vy = Math.sin(angle);
+                this.opacity = 1.0;
+            }
+
+            keepInside() {
+                if (this.type === 'vapor') return;
+
+                const r = config.particleRadius;
+                if (this.x - r < vessel.left) this.x = vessel.left + r;
+                if (this.x + r > vessel.right) this.x = vessel.right - r;
+                if (this.y + r > vessel.bottom) this.y = vessel.bottom - r;
+
+                if (config.waterLevelPercent > 0 && this.y - r < vessel.waterTopY) {
+                    this.y = Math.min(vessel.bottom - r, vessel.waterTopY + r);
+                }
+            }
+
+            update() {
+                const r = config.particleRadius;
+
+                if (this.type === 'vapor') {
+                    this.x += this.vx * (0.6 + config.speedMultiplier * 0.2);
+                    this.y += this.vy * (0.8 + config.speedMultiplier * 0.3);
+                    this.opacity -= 0.015;
+                    return;
+                }
+
+                const typeFactor = this.type === 'sugar' ? 0.85 : 1.0;
+
+                // Brownsche Molekularbewegung
+                if (Math.random() < 0.08) {
+                    const jitter = (Math.random() - 0.5) * 0.4;
+                    const angle = Math.atan2(this.vy, this.vx) + jitter;
+                    this.vx = Math.cos(angle);
+                    this.vy = Math.sin(angle);
+                }
+
+                this.x += this.vx * config.speedMultiplier * typeFactor;
+                this.y += this.vy * config.speedMultiplier * typeFactor;
+
+                // Linke und rechte Gefäßwand
+                if (this.x - r < vessel.left) {
+                    this.x = vessel.left + r;
+                    this.vx *= -1;
+                } else if (this.x + r > vessel.right) {
+                    this.x = vessel.right - r;
+                    this.vx *= -1;
+                }
+
+                // Gefäßboden
+                if (this.y + r > vessel.bottom) {
+                    this.y = vessel.bottom - r;
+                    this.vy *= -1;
+                }
+
+                // Wasseroberfläche
+                if (this.y - r < vessel.waterTopY) {
+                    if (this.type === 'water' && simPhase === 'evaporating') {
+                        const evapChance = config.evapRate * 0.08;
+                        if (Math.random() < evapChance) {
+                            this.evaporate();
+                            return;
+                        }
+                    }
+
+                    this.y = Math.min(vessel.bottom - r, vessel.waterTopY + r);
+                    this.vy = Math.abs(this.vy);
+                }
+
+                if (simPhase === 'dissolving') {
+                    this.checkSugarCubeCollision();
+                }
+            }
+
+            evaporate() {
+                this.type = 'vapor';
+                this.vx = (Math.random() - 0.5) * 1.2;
+                this.vy = -1.2 - Math.random() * 1.0;
+                this.opacity = 1.0;
+            }
+
+            checkSugarCubeCollision() {
+                if (sugarCube.blocks.length === 0) return;
+
+                const r = config.particleRadius;
+
+                for (let i = sugarCube.blocks.length - 1; i >= 0; i--) {
+                    const b = sugarCube.blocks[i];
+
+                    const closestX = Math.max(b.x, Math.min(this.x, b.x + b.size));
+                    const closestY = Math.max(b.y, Math.min(this.y, b.y + b.size));
+
+                    const dx = this.x - closestX;
+                    const dy = this.y - closestY;
+                    const distanceSquared = dx * dx + dy * dy;
+
+                    if (distanceSquared < r * r) {
+                        if (Math.abs(dx) > Math.abs(dy)) {
+                            this.vx *= -1;
+                            this.x += this.vx * 2;
+                        } else {
+                            this.vy *= -1;
+                            this.y += this.vy * 2;
+                        }
+
+                        if (this.type === 'water') {
+                            const dissolveChance = config.dissolveRate * 0.25;
+                            if (Math.random() < dissolveChance) {
+                                sugarCube.blocks.splice(i, 1);
+
+                                const escapeAngle = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+                                sugarParticles.push(new Particle(
+                                    'sugar',
+                                    b.x + b.size / 2,
+                                    b.y + b.size / 2,
+                                    Math.cos(escapeAngle),
+                                    Math.sin(escapeAngle)
+                                ));
+                                updateCounters();
+
+                                if (sugarCube.blocks.length === 0) {
+                                    startEvaporationPhase();
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.opacity);
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, config.particleRadius, 0, Math.PI * 2);
+
+                if (this.type === 'water') {
+                    ctx.fillStyle = config.waterParticleColor;
+                } else if (this.type === 'vapor') {
+                    ctx.fillStyle = config.vaporParticleColor;
+                } else {
+                    ctx.fillStyle = config.sugarParticleColor;
+                }
+
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        let waterParticles = [];
+        let sugarParticles = [];
+
+        /**
+         * SCHRITT 5: PHASEN-STEUERUNG (Auflösen -> Verdunsten -> Rekristallisation)
+         */
+        function startEvaporationPhase() {
+            simPhase = 'evaporating';
+            const badge = document.getElementById('statusBadge');
+            badge.className = 'status-badge evaporating';
+            badge.textContent = 'Phase 2: Zucker vollständig gelöst – Wasser verdunstet!';
+        }
+
+        function finishSimulation() {
+            simPhase = 'finished';
+            config.waterLevelPercent = 0;
+
+            // Beide Regler (Wasserstand UND Wasserteilchen) sauber auf 0 setzen
+            document.getElementById('sliderWater').value = 0;
+            document.getElementById('valWater').textContent = 0;
+            document.getElementById('sliderCount').value = 0;
+            document.getElementById('valCount').textContent = 0;
+
+            // Alle orangen gelösten Zuckerteilchen kristallisieren wieder zu weißen
+            // Zuckerkristallen am Gefäßboden aus!
+            sugarCube.blocks = [];
+            sugarParticles.forEach((p, index) => {
+                sugarCube.addRecrystallizedBlock(p.x, index);
+            });
+            // Gelöste orange Teilchen leeren, da sie jetzt wieder feste weiße Kristalle sind
+            sugarParticles = [];
+            updateCounters();
+
+            const badge = document.getElementById('statusBadge');
+            badge.className = 'status-badge finished';
+            badge.textContent = `Phase 3: Wasser verdunstet – ${sugarCube.blocks.length} weiße Zuckerkristalle am Boden!`;
+        }
+
+        function syncWaterParticleCount(targetCount) {
+            const liquidParticles = waterParticles.filter(p => p.type === 'water');
+            const currentLiquidCount = liquidParticles.length;
+
+            if (targetCount > currentLiquidCount) {
+                const toAdd = targetCount - currentLiquidCount;
+                for (let i = 0; i < toAdd; i++) {
+                    waterParticles.push(new Particle('water'));
+                }
+            } else if (targetCount < currentLiquidCount) {
+                let toRemove = currentLiquidCount - targetCount;
+                for (let i = waterParticles.length - 1; i >= 0 && toRemove > 0; i--) {
+                    if (waterParticles[i].type === 'water') {
+                        waterParticles.splice(i, 1);
+                        toRemove--;
+                    }
+                }
+            }
+
+            if (simPhase === 'dissolving') {
+                config.initialWaterCount = targetCount;
+            }
+            updateCounters();
+        }
+
+        function updateCounters() {
+            const liquidWaterCount = waterParticles.filter(p => p.type === 'water').length;
+            document.getElementById('waterCountDisplay').textContent = liquidWaterCount;
+            document.getElementById('crystalCountDisplay').textContent = sugarCube.blocks.length;
+            document.getElementById('sugarCountDisplay').textContent = sugarParticles.length;
+
+            if (simPhase === 'dissolving') {
+                const badge = document.getElementById('statusBadge');
+                badge.textContent = `Phase 1: Würfelzucker löst sich auf (${sugarCube.blocks.length} Kristalle übrig)`;
+            }
+        }
+
+        /**
+         * SCHRITT 6: ZEICHNEN VON WASSER UND GEFÄSS
+         */
+        function drawEnvironment() {
+            if (config.waterLevelPercent > 0.2) {
+                const waterY = vessel.waterTopY;
+                const waterHeight = vessel.bottom - waterY;
+
+                // 1. Wasserfläche
+                ctx.fillStyle = config.waterColor;
+                ctx.fillRect(vessel.left, waterY, vessel.width, waterHeight);
+
+                // 2. Wasseroberfläche
+                ctx.beginPath();
+                ctx.moveTo(vessel.left, waterY);
+                ctx.lineTo(vessel.right, waterY);
+                ctx.strokeStyle = config.waterSurfaceColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // 3. Weiße Zuckerkristalle (Würfel zu Beginn oder auskristallisierte Bodenschicht am Ende)
+            sugarCube.draw();
+
+            // 4. Offenes Gefäß (U-Form)
+            ctx.beginPath();
+            ctx.moveTo(vessel.left, vessel.top);
+            ctx.lineTo(vessel.left, vessel.bottom);
+            ctx.lineTo(vessel.right, vessel.bottom);
+            ctx.lineTo(vessel.right, vessel.top);
+
+            ctx.strokeStyle = config.wallColor;
+            ctx.lineWidth = config.wallThickness;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+        }
+
+        /**
+         * SCHRITT 7: PHYSIK-SCHRITT & HAUPT-ANIMATIONSSCHLEIFE
+         */
+        function stepSimulation() {
+            for (let i = waterParticles.length - 1; i >= 0; i--) {
+                const p = waterParticles[i];
+                p.update();
+
+                if (p.type === 'vapor' && p.opacity <= 0) {
+                    waterParticles.splice(i, 1);
+                }
+            }
+
+            if (simPhase === 'evaporating') {
+                const liquidWaterCount = waterParticles.filter(p => p.type === 'water').length;
+                const ratio = liquidWaterCount / Math.max(1, config.initialWaterCount);
+                config.waterLevelPercent = config.initialWaterLevel * ratio;
+
+                const roundedLevel = Math.round(config.waterLevelPercent);
+                document.getElementById('sliderWater').value = roundedLevel;
+                document.getElementById('valWater').textContent = roundedLevel;
+
+                document.getElementById('sliderCount').value = liquidWaterCount;
+                document.getElementById('valCount').textContent = liquidWaterCount;
+
+                updateCounters();
+
+                if (liquidWaterCount === 0 && waterParticles.length === 0) {
+                    finishSimulation();
+                }
+            }
+
+            for (let i = 0; i < sugarParticles.length; i++) {
+                sugarParticles[i].keepInside();
+                sugarParticles[i].update();
+            }
+        }
+
+        function animate() {
+            if (!isPaused) {
+                const stepsPerFrame = STARTWERTE.zeitrafferStufen[timelapseIndex];
+                for (let s = 0; s < stepsPerFrame; s++) {
+                    stepSimulation();
+                }
+            }
+
+            ctx.clearRect(0, 0, logicalWidth, logicalHeight);
+            drawEnvironment();
+
+            for (let i = 0; i < waterParticles.length; i++) {
+                waterParticles[i].draw();
+            }
+
+            for (let i = 0; i < sugarParticles.length; i++) {
+                sugarParticles[i].draw();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        /**
+         * HILFSFUNKTION FÜR REGLER-EINRICHTUNG
+         */
+        function initSlider(sliderElement, limits, startValue) {
+            sliderElement.min = limits.min;
+            sliderElement.max = limits.max;
+            sliderElement.step = limits.schritt;
+            sliderElement.value = startValue;
+        }
+
+        /**
+         * SCHRITT 8: BENUTZEROBERFLÄCHE INITIALISIEREN & VERBINDEN
+         */
+        function setupUI() {
+            const btnPause = document.getElementById('btnPause');
+            const btnTimelapse = document.getElementById('btnTimelapse');
+
+            const sliderCount = document.getElementById('sliderCount');
+            const sliderSize = document.getElementById('sliderSize');
+            const sliderSpeed = document.getElementById('sliderSpeed');
+            const sliderDissolve = document.getElementById('sliderDissolve');
+            const sliderEvap = document.getElementById('sliderEvap');
+            const sliderWater = document.getElementById('sliderWater');
+
+            const waterColorPicker = document.getElementById('waterColorPicker');
+            const vaporColorPicker = document.getElementById('vaporColorPicker');
+            const sugarColorPicker = document.getElementById('sugarColorPicker');
+
+            btnPause.addEventListener('click', () => {
+                isPaused = !isPaused;
+                if (isPaused) {
+                    btnPause.textContent = '▶ Weiter';
+                    btnPause.classList.add('paused');
+                } else {
+                    btnPause.textContent = '⏸ Pause';
+                    btnPause.classList.remove('paused');
+                }
+            });
+
+            btnTimelapse.addEventListener('click', () => {
+                timelapseIndex = (timelapseIndex + 1) % STARTWERTE.zeitrafferStufen.length;
+                const factor = STARTWERTE.zeitrafferStufen[timelapseIndex];
+                btnTimelapse.textContent = `⏩ Zeitraffer: ${factor}x`;
+
+                if (factor > 1) {
+                    btnTimelapse.classList.add('active');
+                } else {
+                    btnTimelapse.classList.remove('active');
+                }
+            });
+
+            initSlider(sliderCount, REGLER_GRENZEN.wasserTeilchen, STARTWERTE.wasserTeilchenAnzahl);
+            document.getElementById('valCount').textContent = STARTWERTE.wasserTeilchenAnzahl;
+
+            initSlider(sliderSize, REGLER_GRENZEN.teilchenGroesse, STARTWERTE.teilchenGroesse);
+            document.getElementById('valSize').textContent = STARTWERTE.teilchenGroesse;
+
+            initSlider(sliderSpeed, REGLER_GRENZEN.temperaturTempo, STARTWERTE.temperaturTempo);
+            document.getElementById('valSpeed').textContent = STARTWERTE.temperaturTempo.toFixed(1);
+
+            initSlider(sliderDissolve, REGLER_GRENZEN.loeslichkeit, STARTWERTE.loeslichkeitProzent);
+            document.getElementById('valDissolve').textContent = STARTWERTE.loeslichkeitProzent;
+
+            initSlider(sliderEvap, REGLER_GRENZEN.verdunstung, STARTWERTE.verdunstungProzent);
+            document.getElementById('valEvap').textContent = STARTWERTE.verdunstungProzent;
+
+            initSlider(sliderWater, REGLER_GRENZEN.wasserstand, STARTWERTE.wasserstandProzent);
+            document.getElementById('valWater').textContent = STARTWERTE.wasserstandProzent;
+
+            waterColorPicker.value = STARTWERTE.wasserTeilchenFarbe;
+            document.getElementById('legendWaterDot').style.background = STARTWERTE.wasserTeilchenFarbe;
+
+            vaporColorPicker.value = STARTWERTE.wasserdampfFarbe;
+            document.getElementById('legendVaporDot').style.background = STARTWERTE.wasserdampfFarbe;
+
+            sugarColorPicker.value = STARTWERTE.zuckerTeilchenFarbe;
+            document.getElementById('legendSugarDot').style.background = STARTWERTE.zuckerTeilchenFarbe;
+
+            sliderCount.addEventListener('input', (e) => {
+                const val = parseInt(e.target.value);
+                document.getElementById('valCount').textContent = val;
+                syncWaterParticleCount(val);
+            });
+
+            sliderSize.addEventListener('input', (e) => {
+                config.particleRadius = parseInt(e.target.value);
+                document.getElementById('valSize').textContent = config.particleRadius;
+            });
+
+            sliderSpeed.addEventListener('input', (e) => {
+                config.speedMultiplier = parseFloat(e.target.value);
+                document.getElementById('valSpeed').textContent = config.speedMultiplier.toFixed(1);
+            });
+
+            sliderDissolve.addEventListener('input', (e) => {
+                const percent = parseInt(e.target.value);
+                config.dissolveRate = percent / 100;
+                document.getElementById('valDissolve').textContent = percent;
+            });
+
+            sliderEvap.addEventListener('input', (e) => {
+                const percent = parseInt(e.target.value);
+                config.evapRate = percent / 100;
+                document.getElementById('valEvap').textContent = percent;
+            });
+
+            sliderWater.addEventListener('input', (e) => {
+                const val = parseInt(e.target.value);
+                config.waterLevelPercent = val;
+                if (simPhase === 'dissolving') {
+                    config.initialWaterLevel = val;
+                }
+                document.getElementById('valWater').textContent = val;
+            });
+
+            waterColorPicker.addEventListener('input', (e) => {
+                config.waterParticleColor = e.target.value;
+                document.getElementById('legendWaterDot').style.background = e.target.value;
+            });
+
+            vaporColorPicker.addEventListener('input', (e) => {
+                config.vaporParticleColor = e.target.value;
+                document.getElementById('legendVaporDot').style.background = e.target.value;
+            });
+
+            sugarColorPicker.addEventListener('input', (e) => {
+                config.sugarParticleColor = e.target.value;
+                document.getElementById('legendSugarDot').style.background = e.target.value;
+            });
+
+            document.getElementById('btnReset').addEventListener('click', () => {
+                simPhase = 'dissolving';
+                isPaused = false;
+                btnPause.textContent = '⏸ Pause';
+                btnPause.classList.remove('paused');
+
+                config.initialWaterCount = STARTWERTE.wasserTeilchenAnzahl;
+                config.initialWaterLevel = STARTWERTE.wasserstandProzent;
+                config.waterLevelPercent = STARTWERTE.wasserstandProzent;
+
+                sliderCount.value = STARTWERTE.wasserTeilchenAnzahl;
+                document.getElementById('valCount').textContent = STARTWERTE.wasserTeilchenAnzahl;
+
+                sliderWater.value = STARTWERTE.wasserstandProzent;
+                document.getElementById('valWater').textContent = STARTWERTE.wasserstandProzent;
+
+                sugarParticles = [];
+                waterParticles = [];
+                sugarCube.init();
+                syncWaterParticleCount(STARTWERTE.wasserTeilchenAnzahl);
+
+                const badge = document.getElementById('statusBadge');
+                badge.className = 'status-badge';
+                updateCounters();
+            });
+
+            window.addEventListener('resize', resizeCanvas);
+        }
+
+        /**
+         * SCHRITT 9: PROGRAMMSTART
+         */
+        setupUI();
+        resizeCanvas();
+        sugarCube.init();
+        syncWaterParticleCount(STARTWERTE.wasserTeilchenAnzahl);
+        updateCounters();
+        animate();
+    </script>
+</body>
+</html>
