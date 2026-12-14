@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Krabbelnder Marienkäfer</title>
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            overflow: hidden; /* Verhindert Scrollbalken, wenn der Käfer an den Rand läuft */
+            background-color: #f0f8ff;
+            font-family: sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Das Aussehen des Marienkäfers */
+        #marienkaefer {
+            position: absolute; /* Ermöglicht freie Positionierung auf dem Bildschirm */
+            font-size: 40px;    /* Größe des Käfers */
+            user-select: none;  /* Verhindert, dass man das Emoji versehentlich markiert */
+            pointer-events: none; /* Klicks gehen einfach durch den Käfer hindurch */
+            
+            /* Die Magie für weiche Bewegungen: */
+            transition: top 2s linear, left 2s linear, transform 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Warte kurz, gleich krabbelt jemand los...</h1>
+    
+    <!-- Der Käfer als HTML-Element -->
+    <div id="marienkaefer">🐞</div>
+
+    <script>
+        const kaefer = document.getElementById('marienkaefer');
+        
+        // Startposition in der Mitte des Bildschirms
+        let aktuelleX = window.innerWidth / 2;
+        let aktuelleY = window.innerHeight / 2;
+        
+        kaefer.style.left = aktuelleX + 'px';
+        kaefer.style.top = aktuelleY + 'px';
+
+        function krabbeln() {
+            // 1. Zufälliges neues Ziel auf dem Bildschirm berechnen (mit 50px Abstand zum Rand)
+            const zielX = Math.random() * (window.innerWidth - 100) + 50;
+            const zielY = Math.random() * (window.innerHeight - 100) + 50;
+
+            // 2. Entfernung und Richtung (Winkel) zum Ziel berechnen
+            const deltaX = zielX - aktuelleX;
+            const deltaY = zielY - aktuelleY;
+            const distanz = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+            
+            // Winkel in Grad umrechnen (+90 Grad, weil das Emoji standardmäßig nach oben schaut)
+            const winkel = Math.atan2(deltaY, deltaX) * (180 / Math.PI) + 90;
+
+            // 3. Laufzeit anhand der Entfernung berechnen (damit er immer gleich schnell krabbelt)
+            const geschwindigkeit = 0.01; // Sekunden pro Pixel
+            const laufzeit = distanz * geschwindigkeit;
+
+            // 4. CSS-Werte anpassen, um die Bewegung zu starten
+            kaefer.style.transition = `top ${laufzeit}s linear, left ${laufzeit}s linear, transform 0.4s ease`;
+            kaefer.style.transform = `rotate(${winkel}deg)`;
+            kaefer.style.left = zielX + 'px';
+            kaefer.style.top = zielY + 'px';
+
+            // Neue Position für den nächsten Durchgang merken
+            aktuelleX = zielX;
+            aktuelleY = zielY;
+
+            // 5. Zufällige Pause nach dem Ankommen einlegen (zwischen 1 und 5 Sekunden)
+            const zufallsPause = (Math.random() * 4000) + 1000;
+            const gesamtWartezeit = (laufzeit * 1000) + zufallsPause;
+
+            // Die Funktion ruft sich nach der Wartezeit selbst wieder auf
+            setTimeout(krabbeln, gesamtWartezeit);
+        }
+
+        // Nach 1 Sekunde das erste Mal starten
+        setTimeout(krabbeln, 1000);
+    </script>
+    <!-- Dein restlicher Webseiten-Inhalt ... -->
+
+    <script src="kaefer-widget.js"></script>
+</body>
+</html>
+
+
