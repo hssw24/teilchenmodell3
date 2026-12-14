@@ -10,20 +10,29 @@
     // 1. CSS-Styles definieren
     const style = document.createElement('style');
     style.innerHTML = `
-        #web-marienkaefer {
+        /* Unsichtbarer Vollbild-Rahmen, der nicht auf Browser-Adressleisten reagiert */
+        #web-marienkaefer-stage {
             position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100lvh; /* Large Viewport Height: ignoriert ein-/ausfahrende Adressleisten */
+            pointer-events: none;
+            z-index: 999999;
+            overflow: hidden;
+        }
+        #web-marienkaefer {
+            position: absolute;
             top: 0;
             left: 0;
             width: ${KAEFER_GROESSE}px;
             height: ${KAEFER_GROESSE}px;
-            z-index: 999999;
+            pointer-events: auto; /* Käfer selbst bleibt anklickbar */
             user-select: none;
             display: none;
             cursor: pointer;
-            will-change: transform; /* Aktiviert GPU-Beschleunigung gegen Scroll-Ruckler */
+            will-change: transform;
             -webkit-tap-highlight-color: transparent;
         }
-        /* Innerer Container übernimmt nur die Drehung */
         #web-marienkaefer-inner {
             width: 100%;
             height: 100%;
@@ -45,7 +54,10 @@
     `;
     document.head.appendChild(style);
 
-    // 2. Käfer als SVG-Grafik erstellen (äußerer Container = Position, innerer = Drehung)
+    // 2. Bühne & Käfer erstellen
+    const stage = document.createElement('div');
+    stage.id = 'web-marienkaefer-stage';
+
     const kaefer = document.createElement('div');
     kaefer.id = 'web-marienkaefer';
     kaefer.innerHTML = `
@@ -74,80 +86,92 @@
             </svg>
         </div>
     `;
-    document.body.appendChild(kaefer);
+    stage.appendChild(kaefer);
+    document.body.appendChild(stage);
     const kaeferInner = document.getElementById('web-marienkaefer-inner');
 
-    // Zustandsvariablen & Timer-Speicher
+    // Zustandsvariablen
     let aktuelleX = 0;
     let aktuelleY = 0;
     let sollGehen = false;
     let istWeg = false;
-    let laufTimer = null;
+    let animFrameId = null;
     let pausenTimer = null;
 
-    // Liest die exakte GPU-Position (translate3d) aus
-    function aktualisiereLivePosition() {
-        const style = window.getComputedStyle(kaefer);
-        const matrix = new DOMMatrixReadOnly(style.transform);
-        aktuelleX = matrix.m41;
-        aktuelleY = matrix.m42;
+    // Setzt die Position sofort auf den Pixel genau
+    function renderPosition() {
+        kaefer.style.transform = `translate3d(${aktuelleX}px, ${aktuelleY}px, 0)`;
     }
 
-    // Hilfsfunktion: Berechnet Winkel und bewegt den Käfer per GPU
+    // Frame-genaue Bewegung über requestAnimationFrame (immun gegen Scroll-Ruckler)
     function bewegeZu(zielX, zielY, options = {}) {
         if (istWeg) return;
 
-        clearTimeout(laufTimer);
+        cancelAnimationFrame(animFrameId);
         clearTimeout(pausenTimer);
 
         const {
             sofortDrehen = false,
-            geschwindigkeit = 0.012,
+            geschwindigkeit = 85, // Pixel pro Sekunde
             istPanik = false,
             verlasseBildschirm = false
         } = options;
 
-        const deltaX = zielX - aktuelleX;
-        const deltaY = zielY - aktuelleY;
+        const startX = aktuelleX;
+        const startY = aktuelleY;
+        const deltaX = zielX - startX;
+        const deltaY = zielY - startY;
         const distanz = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
         const winkel = Math.atan2(deltaY, deltaX) * (180 / Math.PI) + 90;
-        const laufzeit = Math.max(distanz * geschwindigkeit, 0.2);
+        const dauerMs = Math.max((distanz / geschwindigkeit) * 1000, 150);
 
         const loslaufen = () => {
             kaefer.classList.remove('laeuft', 'panik');
             kaefer.classList.add(istPanik ? 'panik' : 'laeuft');
 
-            kaefer.style.transition = `transform ${laufzeit}s linear`;
-            kaefer.style.transform = `translate3d(${zielX}px, ${zielY}px, 0)`;
+            let startZeit = null;
 
-            laufTimer = setTimeout(() => {
-                aktuelleX = zielX;
-                aktuelleY = zielY;
-                kaefer.classList.remove('laeuft', 'panik');
+            function schritt(zeitstempel) {
+                if (!startZeit) startZeit = zeitstempel;
+                const vergangen = zeitstempel - startZeit;
+                const fortschritt = Math.min(vergangen / dauerMs, 1); // Wert von 0.0 bis 1.0
 
-                if (verlasseBildschirm) {
-                    kaefer.style.display = 'none';
-                    istWeg = true;
-                } else if (sollGehen) {
-                    abgangStarten();
+                aktuelleX = startX + deltaX * fortschritt;
+                aktuelleY = startY + deltaY * fortschritt;
+                renderPosition();
+
+                if (fortschritt < 1) {
+                    animFrameId = requestAnimationFrame(schritt);
                 } else {
-                    const zufallsPause = istPanik 
-                        ? (Math.random() * 1500) + 500 
-                        : (Math.random() * 4000) + 1000;
-                    pausenTimer = setTimeout(naechsterZug, zufallsPause);
+                    // Ziel exakt erreicht
+                    kaefer.classList.remove('laeuft', 'panik');
+
+                    if (verlasseBildschirm) {
+                        kaefer.style.display = 'none';
+                        istWeg = true;
+                    } else if (sollGehen) {
+                        abgangStarten();
+                    } else {
+                        const zufallsPause = istPanik 
+                            ? (Math.random() * 1500) + 500 
+                            : (Math.random() * 4000) + 1000;
+                        pausenTimer = setTimeout(naechsterZug, zufallsPause);
+                    }
                 }
-            }, laufzeit * 1000);
+            }
+
+            animFrameId = requestAnimationFrame(schritt);
         };
 
         if (sofortDrehen) {
             kaeferInner.style.transition = 'none';
             kaeferInner.style.transform = `rotate(${winkel}deg)`;
-            laufTimer = setTimeout(loslaufen, 30);
+            loslaufen();
         } else {
             const drehZeit = istPanik ? 0.08 : 0.3;
             kaeferInner.style.transition = `transform ${drehZeit}s ease-out`;
             kaeferInner.style.transform = `rotate(${winkel}deg)`;
-            laufTimer = setTimeout(loslaufen, drehZeit * 1000);
+            pausenTimer = setTimeout(loslaufen, drehZeit * 1000);
         }
     }
 
@@ -166,15 +190,7 @@
         if (event.type === 'touchstart') event.preventDefault();
         if (istWeg) return;
 
-        // 1. Echte aktuelle GPU-Position auslesen
-        aktualisiereLivePosition();
-
-        // 2. Bewegung sofort auf der aktuellen Koordinate einfrieren
-        kaefer.style.transition = 'none';
-        kaefer.style.transform = `translate3d(${aktuelleX}px, ${aktuelleY}px, 0)`;
-        void kaefer.offsetWidth;
-
-        // 3. Fluchtziel suchen
+        // aktuelleX und aktuelleY sind durch requestAnimationFrame bereits auf den Millimeter exakt!
         let zielX, zielY, distanz;
         do {
             zielX = Math.random() * (window.innerWidth - 80) + 40;
@@ -183,7 +199,7 @@
         } while (distanz < 150);
 
         bewegeZu(zielX, zielY, {
-            geschwindigkeit: 0.003,
+            geschwindigkeit: 340, // 4x schneller (Pixel pro Sekunde)
             istPanik: true
         });
     }
@@ -192,7 +208,6 @@
     kaefer.addEventListener('touchstart', erschrecken, { passive: false });
 
     function abgangStarten() {
-        aktualisiereLivePosition();
         const abstandAussen = 60;
         const distOben = aktuelleY;
         const distUnten = window.innerHeight - aktuelleY;
@@ -229,8 +244,7 @@
             aktuelleY = Math.random() * window.innerHeight;
         }
 
-        kaefer.style.transition = 'none';
-        kaefer.style.transform = `translate3d(${aktuelleX}px, ${aktuelleY}px, 0)`;
+        renderPosition();
         kaefer.style.display = 'block';
 
         const zielX = Math.random() * (window.innerWidth - 160) + 80;
@@ -243,6 +257,5 @@
         }, BLEIBEDAUER_SEKUNDEN * 1000);
     }
 
-    setTimeout(auftrittStarten, WARTEZEIT_SEKUNDEN * 1000);
+setTimeout(auftrittStarten, WARTEZEIT_SEKUNDEN * 1000);
 })();
-
