@@ -18,8 +18,8 @@
             user-select: none;
             transform-origin: center center;
             display: none;
-            cursor: pointer; /* Zeigt an, dass man ihn antippen/anklicken kann */
-            -webkit-tap-highlight-color: transparent; /* Verhindert graues Aufblitzen auf dem Handy */
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
         }
         /* Normales Krabbeln */
         .laeuft .bein-gruppe-1 { animation: strampeln 0.15s infinite alternate; }
@@ -71,22 +71,30 @@
     // Zustandsvariablen & Timer-Speicher
     let aktuelleX = 0;
     let aktuelleY = 0;
+    let aktuellerWinkel = 0;
     let sollGehen = false;
     let istWeg = false;
     let laufTimer = null;
     let pausenTimer = null;
 
+    // Hilfsfunktion: Berechnet die exakte aktuelle Mitte des Käfers auf dem Bildschirm
+    function aktualisiereLivePosition() {
+        const rect = kaefer.getBoundingClientRect();
+        // Da rotate() die Bounding-Box leicht vergrößern kann, nutzen wir den Mittelpunkt
+        aktuelleX = rect.left + rect.width / 2 - KAEFER_GROESSE / 2;
+        aktuelleY = rect.top + rect.height / 2 - KAEFER_GROESSE / 2;
+    }
+
     // Hilfsfunktion: Berechnet Winkel und bewegt den Käfer
     function bewegeZu(zielX, zielY, options = {}) {
         if (istWeg) return;
 
-        // Laufende Timer abbrechen (wichtig bei Flucht!)
         clearTimeout(laufTimer);
         clearTimeout(pausenTimer);
 
         const {
             sofortDrehen = false,
-            geschwindigkeit = 0.012, // Sekunden pro Pixel (kleiner = schneller)
+            geschwindigkeit = 0.012,
             istPanik = false,
             verlasseBildschirm = false
         } = options;
@@ -97,6 +105,8 @@
         const winkel = Math.atan2(deltaY, deltaX) * (180 / Math.PI) + 90;
         const laufzeit = Math.max(distanz * geschwindigkeit, 0.2);
 
+        aktuellerWinkel = winkel;
+
         const loslaufen = () => {
             kaefer.classList.remove('laeuft', 'panik');
             kaefer.classList.add(istPanik ? 'panik' : 'laeuft');
@@ -105,22 +115,18 @@
             kaefer.style.left = zielX + 'px';
             kaefer.style.top = zielY + 'px';
 
-            aktuelleX = zielX;
-            aktuelleY = zielY;
-
-            // Wenn er am Ziel ankommt:
+            // Am Ziel ankommen:
             laufTimer = setTimeout(() => {
+                aktuelleX = zielX;
+                aktuelleY = zielY;
                 kaefer.classList.remove('laeuft', 'panik');
 
                 if (verlasseBildschirm) {
-                    // Käfer ist draußen -> komplett ausblenden
                     kaefer.style.display = 'none';
                     istWeg = true;
                 } else if (sollGehen) {
-                    // Zeit ist abgelaufen -> jetzt den Ausgang suchen
                     abgangStarten();
                 } else {
-                    // Normale Pause einlegen (kürzer nach Panik-Flucht)
                     const zufallsPause = istPanik 
                         ? (Math.random() * 1500) + 500 
                         : (Math.random() * 4000) + 1000;
@@ -134,7 +140,7 @@
             kaefer.style.transform = `rotate(${winkel}deg)`;
             laufTimer = setTimeout(loslaufen, 30);
         } else {
-            const drehZeit = istPanik ? 0.08 : 0.3; // Bei Panik blitzschnell drehen
+            const drehZeit = istPanik ? 0.08 : 0.3;
             kaefer.style.transition = `transform ${drehZeit}s ease-out`;
             kaefer.style.transform = `rotate(${winkel}deg)`;
             laufTimer = setTimeout(loslaufen, drehZeit * 1000);
@@ -154,31 +160,44 @@
 
     // Käfer flitzt bei Klick oder Fingertipp erschrocken weg
     function erschrecken(event) {
-        event.stopPropagation(); // Verhindert, dass Klicks auf darunterliegende Links ausgelöst werden
+        event.stopPropagation();
+        if (event.type === 'touchstart') event.preventDefault(); // Verhindert doppeltes Auslösen (Touch + Maus)
         if (istWeg) return;
 
-        // Ein zufälliges Ziel etwas weiter weg auf dem Bildschirm suchen
+        // 1. Echte aktuelle Position aus dem Browser auslesen!
+        aktualisiereLivePosition();
+
+        // 2. Laufende CSS-Animation sofort an exakt dieser Stelle einfrieren
+        kaefer.style.transition = 'none';
+        kaefer.style.left = aktuelleX + 'px';
+        kaefer.style.top = aktuelleY + 'px';
+        kaefer.style.transform = `rotate(${aktuellerWinkel}deg)`;
+        
+        // Browser zwingen, die gestoppte Position sofort zu übernehmen (Reflow)
+        void kaefer.offsetWidth;
+
+        // 3. Ein zufälliges Fluchtziel weit weg von der echten Position suchen
         let zielX, zielY, distanz;
         do {
             zielX = Math.random() * (window.innerWidth - 80) + 40;
             zielY = Math.random() * (window.innerHeight - 80) + 40;
             distanz = Math.hypot(zielX - aktuelleX, zielY - aktuelleY);
-        } while (distanz < 150); // Mindestens 150px weit wegrennen
+        } while (distanz < 150);
 
         bewegeZu(zielX, zielY, {
-            geschwindigkeit: 0.003, // 4x schneller als normal!
+            geschwindigkeit: 0.003,
             istPanik: true
         });
     }
 
     // Klick- und Touch-Events registrieren
     kaefer.addEventListener('mousedown', erschrecken);
-    kaefer.addEventListener('touchstart', erschrecken, { passive: true });
+    kaefer.addEventListener('touchstart', erschrecken, { passive: false });
 
     // Käfer läuft über den nächstgelegenen Bildschirmrand hinaus
     function abgangStarten() {
+        aktualisiereLivePosition();
         const abstandAussen = 60;
-        // Prüfen, welcher Rand am nächsten liegt
         const distOben = aktuelleY;
         const distUnten = window.innerHeight - aktuelleY;
         const distLinks = aktuelleX;
@@ -224,7 +243,6 @@
         
         bewegeZu(zielX, zielY, { sofortDrehen: true });
 
-        // Timer starten, wann der Käfer wieder gehen soll
         setTimeout(() => {
             sollGehen = true;
         }, BLEIBEDAUER_SEKUNDEN * 1000);
@@ -233,3 +251,4 @@
     // Start-Timer
     setTimeout(auftrittStarten, WARTEZEIT_SEKUNDEN * 1000);
 })();
+
